@@ -1,0 +1,19 @@
+Type: project
+Package: visiblecosts
+Title: Dados da carta Visible costs of European deforestation policy
+Version: 0.1.0
+Description: Dependencias R dos scripts em R/. Nao e um pacote instalavel.
+License: MIT
+Encoding: UTF-8
+Imports:
+    dplyr,
+    ggplot2,
+    here,
+    httr2,
+    jsonlite,
+    patchwork,
+    purrr,
+    readr,
+    readxl,
+    scales,
+    tidyr

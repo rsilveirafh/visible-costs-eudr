@@ -1,0 +1,21 @@
+# R
+.Rproj.user/
+.Rhistory
+.RData
+.Renviron
+
+# dados brutos baixados (cada script em R/ refaz o download)
+data-raw/*
+!data-raw/README.md
+
+# local
+CLAUDE.md
+.claude/
+.planning/
+*.log
+
+/.quarto/
+**/*.quarto_ipynb
+
+# notas internas do grupo (fora do repositório público)
+notas/

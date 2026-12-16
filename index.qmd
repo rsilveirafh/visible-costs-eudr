@@ -1,0 +1,440 @@
+---
+title: "Visible costs of European deforestation policy?"
+subtitle: "Análises de apoio à carta: o desmatamento depois de 2023 na Amazônia, no Cerrado e no MATOPIBA"
+author: "Ricardo R. da Silveira Filho"
+date: 2026-12-16
+date-format: "DD/MM/YYYY"
+---
+
+::: {.callout-warning}
+## Material de trabalho do grupo
+
+Números preliminares, para discussão da carta. A taxa da Amazônia de 2026 ainda é estimativa do INPE (o consolidado sai em 2027). Por favor, não circular nem citar antes da submissão.
+:::
+
+```{r}
+#| label: setup
+#| code-summary: "código R: pacotes, dados e funções"
+
+# 0. Setup ----
+
+library(dplyr)     # manipulação de dados
+library(ggplot2)   # gráficos
+library(knitr)     # tabelas
+library(patchwork) # juntar painéis
+library(readr)     # leitura de .csv
+library(tidyr)     # pivotar tabelas
+
+# tabelas geradas pelos scripts R/01 a R/05
+anual <- read_csv("data/desmatamento_anual.csv", show_col_types = FALSE)
+numeros <- read_csv("data/numeros_chave.csv", show_col_types = FALSE)
+rad <- read_csv("dados-manuais/rad2025_matopiba_amacro.csv", show_col_types = FALSE)
+prioritarios <- read_csv("data/prioritarios_por_ano.csv", show_col_types = FALSE)
+soja <- read_csv("data/soja_anual.csv", show_col_types = FALSE)
+exportacoes <- read_csv("data/exportacoes_soja.csv", show_col_types = FALSE)
+dois_anual <- read_csv("data/dois_biomas_anual.csv", show_col_types = FALSE)
+dois_mun <- read_csv("data/dois_biomas_municipio.csv", show_col_types = FALSE)
+
+# funções acessórias: números no padrão brasileiro e variação com sinal
+num <- function(x, d = 0) {
+	format(round(x, d), big.mark = ".", decimal.mark = ",", nsmall = d, trim = TRUE)
+}
+pct <- function(x, d = 0) paste0(if_else(x < 0, "−", "+"), num(abs(x), d), "%")
+
+# acesso rápido a um número da tabela de períodos
+var_periodo <- function(regiao_, fonte_, coluna) {
+	numeros |>
+		filter(regiao == regiao_, startsWith(fonte, fonte_)) |>
+		pull({{ coluna }})
+}
+
+# cores fixas por região (as três primeiras da paleta padrão, testadas para
+# daltonismo); cinza para as séries de referência
+cores <- c("Amazônia" = "#257de0", "Cerrado" = "#f47230", "MATOPIBA" = "#00b894",
+		   "Brasil" = "#8c8c8c", "Outros estados" = "#8c8c8c")
+
+# o tema vai junto com clip = "off", para os rótulos do fim das linhas não
+# serem cortados na margem direita
+tema <- list(
+	theme_minimal(base_size = 14) +
+		theme(
+			panel.grid.minor = element_blank(),
+			panel.grid.major.x = element_blank(),
+			legend.position = "none",
+			plot.title = element_text(face = "bold", size = 11),
+			axis.title = element_text(colour = "#666666", size = 12),
+			plot.margin = margin(5, 110, 5, 5)
+		),
+	coord_cartesian(clip = "off")
+)
+
+# rótulo no fim de cada linha, em vez de legenda
+rotulo_fim <- function(dados, x, y, rotulo, empurra = 0) {
+	geom_text(data = dados, aes(x = {{ x }}, y = {{ y }} + empurra, label = {{ rotulo }}),
+			  hjust = -0.12, size = 4.2, colour = "#191919")
+}
+```
+
+```{r}
+#| label: numeros-do-texto
+#| include: false
+
+# números citados no texto
+amz_25 <- var_periodo("Amazônia", "PRODES", var_ate_2025_pct)
+amz_26 <- var_periodo("Amazônia", "PRODES", var_ate_2026_pct)
+cer_25 <- var_periodo("Cerrado", "PRODES", var_ate_2025_pct)
+cer_26 <- var_periodo("Cerrado", "PRODES", var_ate_2026_pct)
+mtp_25 <- var_periodo("MATOPIBA", "PRODES", var_ate_2025_pct)
+mtp_26 <- var_periodo("MATOPIBA", "PRODES", var_ate_2026_pct)
+fora_25 <- var_periodo("Cerrado fora do MATOPIBA", "PRODES", var_ate_2025_pct)
+amc_25 <- var_periodo("AMACRO", "PRODES", var_ate_2025_pct)
+mtp_rad <- var_periodo("MATOPIBA", "MapBiomas", var_ate_2025_pct)
+amc_rad <- var_periodo("AMACRO", "MapBiomas", var_ate_2025_pct)
+
+razao <- anual |> filter(ano >= 2023) |> pull(cerrado_sobre_amazonia)
+pico <- anual |> slice_max(matopiba_km2, n = 1)
+mtp_2026 <- anual |> filter(ano == 2026) |> pull(matopiba_km2)
+pct_mtp <- anual |> select(ano, pct_cerrado_no_matopiba) |> tibble::deframe()
+```
+
+## Resumo
+
+- **A Amazônia caiu, o MATOPIBA não.** Na média anual, de 2019–2022 para 2023–2025, o desmatamento caiu `r pct(amz_25)` na Amazônia e subiu `r pct(mtp_25)` no MATOPIBA (PRODES). No MapBiomas Alerta, o MATOPIBA sobe `r pct(mtp_rad)`.
+- **O Cerrado passou a Amazônia.** Desde 2023, o Cerrado perde mais vegetação nativa que a Amazônia todo ano (de `r num(min(razao), 2)` a `r num(max(razao), 2)` vezes mais).
+- **O MATOPIBA concentra o Cerrado.** Respondia por `r num(pct_mtp["2019"])`% do desmatamento do bioma em 2019 e passou a cerca de 70% desde 2023. No resto do Cerrado, a queda foi de `r pct(fora_25)`.
+- **A proteção é desigual.** A lista federal de municípios prioritários foi revista quase todo ano na Amazônia e ficou parada no Cerrado de 2012 a 2024. A Reserva Legal exige 80% na floresta amazônica e 20% a 35% no Cerrado. A EUDR só cobre floresta.
+- **A Europa compra dessa fronteira.** Nos estados do MATOPIBA, a UE levou de 14% a 22% da soja exportada a cada ano desde 2019, acima dos outros grandes estados produtores (12% a 17%) em quase todos os anos. A Bahia mandou de 24% a 32% para a UE desde 2020.
+- **Cuidado com 2026.** Com o PRODES de 2026, tudo cai, inclusive o MATOPIBA, que fica só `r pct(mtp_26)` acima de 2019–2022. O pico do MATOPIBA foi em `r pico$ano` (`r num(pico$matopiba_km2)` km²). O contraste com a Amazônia (`r pct(amz_26)`) continua, mas "o MATOPIBA subiu" vale para a média de 2023–2025.
+
+## Pergunta e recorte
+
+A carta de 2023 (Fernandes et al. 2023, *Science*) previu que uma regra europeia restrita a florestas empurraria o desmatamento para a savana. A pergunta aqui é descritiva: **depois de 2023, o desmatamento no Brasil se concentrou no Cerrado, sobretudo no MATOPIBA?**
+
+Não dá para atribuir a mudança à EUDR. Ela foi adotada em 2023, no mesmo ano em que o PPCDAm voltou, e só passa a ser aplicada em 30/12/2026. O único estudo que testou efeito antecipado não achou nada identificável (Leal et al. 2026). O que os dados mostram com folga é a mudança relativa entre as regiões e a assimetria de proteção entre os biomas.
+
+**Regiões**
+
+| Região | Como foi medida |
+|---|---|
+| Amazônia | taxa oficial do PRODES para a Amazônia Legal (corte raso de floresta) |
+| Cerrado | PRODES Cerrado, soma dos municípios do bioma |
+| MATOPIBA | 337 municípios da lista do IBGE (delimitação da Embrapa, 2015); soma do PRODES Cerrado e do PRODES Amazônia nesses municípios |
+| Cerrado fora do MATOPIBA | Cerrado menos a parte do Cerrado no MATOPIBA |
+| AMACRO | 32 municípios divulgados no lançamento da zona, em 2021 (não há decreto com a lista); PRODES Amazônia |
+
+**Períodos:** 2019–2022 (antes da EUDR e da volta do PPCDAm) contra 2023–2025 (tudo consolidado) e 2023–2026 (com a estimativa da Amazônia). Comparo **médias anuais**, não somas, porque os períodos têm tamanhos diferentes. O ano do PRODES vai de agosto a julho.
+
+## Desmatamento anual
+
+```{r}
+#| label: fig-serie
+#| fig-cap: "Desmatamento anual de vegetação nativa (PRODES). A linha tracejada marca 2023. O ponto vazado da Amazônia em 2026 é estimativa do INPE."
+#| fig-width: 7.5
+#| fig-height: 4.6
+
+# 1. Série anual ----
+
+serie <- anual |>
+	select(ano, Amazônia = amazonia_taxa_km2, Cerrado = cerrado_km2, MATOPIBA = matopiba_km2) |>
+	pivot_longer(-ano, names_to = "regiao", values_to = "km2")
+
+# deslocamento vertical dos rótulos para não se encostarem em 2026
+empurra <- c("Amazônia" = -350, "Cerrado" = 0, "MATOPIBA" = 350)
+fim <- serie |> filter(ano == max(ano)) |> mutate(km2 = km2 + empurra[regiao])
+
+ggplot(serie, aes(ano, km2, colour = regiao)) +
+	geom_vline(xintercept = 2022.5, linetype = "dashed", colour = "#999999", linewidth = 0.4) +
+	geom_line(linewidth = 0.8) +
+	geom_point(size = 1.6) +
+	geom_point(data = filter(serie, regiao == "Amazônia", ano == 2026),
+			   shape = 21, fill = "white", size = 2.2, stroke = 0.9) +
+	rotulo_fim(fim, ano, km2, regiao) +
+	annotate("text", x = 2022.6, y = 13500, label = "EUDR adotada;\nvolta do PPCDAm",
+			 hjust = 0, size = 3.6, colour = "#666666") +
+	scale_colour_manual(values = cores) +
+	scale_x_continuous(breaks = seq(2013, 2026, 2), expand = expansion(mult = c(0.02, 0.16))) +
+	scale_y_continuous(labels = \(x) num(x), limits = c(0, NA)) +
+	labs(x = NULL, y = "km² por ano") +
+	tema
+```
+
+```{r}
+#| label: tbl-anual
+#| tbl-cap: "Desmatamento anual por região (PRODES, km²). Razão: Cerrado ÷ Amazônia. A Amazônia de 2026 é estimativa."
+
+anual |>
+	transmute(
+		Ano = ano,
+		Amazônia = num(amazonia_taxa_km2),
+		Cerrado = num(cerrado_km2),
+		MATOPIBA = num(matopiba_km2),
+		`Cerrado fora do MATOPIBA` = num(cerrado_fora_matopiba_km2),
+		AMACRO = num(amacro_km2),
+		`% do Cerrado no MATOPIBA` = num(pct_cerrado_no_matopiba),
+		`Razão Cerrado/Amazônia` = num(cerrado_sobre_amazonia, 2)
+	) |>
+	kable(align = "lrrrrrrr")
+```
+
+O Cerrado passou a Amazônia em 2023 e ficou acima desde então. Isso já tinha acontecido antes (2013–2015 e 2017), mas de 2019 a 2022 a razão ficou entre 0,62 e 0,92. O MATOPIBA teve em `r pico$ano` o maior valor da série (`r num(pico$matopiba_km2)` km²) e caiu depois, até `r num(mtp_2026)` km² em 2026.
+
+## Antes e depois de 2023
+
+```{r}
+#| label: tbl-periodos
+#| tbl-cap: "Média anual por período e variação em relação a 2019–2022. PRODES em km²; MapBiomas Alerta (RAD2025) em hectares, só até 2025."
+
+numeros |>
+	mutate(ordem = match(regiao, c("Amazônia", "Cerrado", "MATOPIBA",
+								   "Cerrado fora do MATOPIBA", "AMACRO"))) |>
+	arrange(fonte != "PRODES (km²)", ordem) |>
+	transmute(
+		Região = regiao,
+		Fonte = fonte,
+		`2019–2022` = num(media_2019_2022),
+		`2023–2025` = num(media_2023_2025),
+		`Variação até 2025` = pct(var_ate_2025_pct),
+		`2023–2026` = if_else(is.na(media_2023_2026), "–", num(media_2023_2026)),
+		`Variação até 2026` = if_else(is.na(var_ate_2026_pct), "–", pct(var_ate_2026_pct))
+	) |>
+	kable(align = "llrrrrr")
+```
+
+As duas fontes apontam na mesma direção: queda forte na Amazônia e na AMACRO (`r pct(amc_25)` no PRODES, `r pct(amc_rad)` no MapBiomas) e alta no MATOPIBA. O tamanho da alta no MATOPIBA muda de uma fonte para a outra, porque os métodos e os limites da região não são os mesmos (o MapBiomas usa o limite da Embrapa; aqui, a lista de municípios do IBGE).
+
+```{r}
+#| label: fig-rad
+#| fig-cap: "MATOPIBA e AMACRO no MapBiomas Alerta (RAD2025, Tabelas 22 e 23)."
+#| fig-width: 7.5
+#| fig-height: 3.6
+
+# 2. MapBiomas Alerta ----
+
+ggplot(rad, aes(ano, area_ha / 1000, colour = regiao)) +
+	geom_vline(xintercept = 2022.5, linetype = "dashed", colour = "#999999", linewidth = 0.4) +
+	geom_line(linewidth = 0.8) +
+	geom_point(size = 1.6) +
+	rotulo_fim(filter(rad, ano == max(ano)), ano, area_ha / 1000, regiao) +
+	scale_colour_manual(values = c("MATOPIBA" = "#00b894", "AMACRO" = "#8c8c8c")) +
+	scale_x_continuous(breaks = 2019:2025, expand = expansion(mult = c(0.02, 0.16))) +
+	scale_y_continuous(labels = \(x) num(x), limits = c(0, NA)) +
+	labs(x = NULL, y = "mil hectares por ano") +
+	tema
+```
+
+## O MATOPIBA dentro do Cerrado
+
+```{r}
+#| label: fig-concentracao
+#| fig-cap: "Parte do desmatamento do Cerrado que acontece nos municípios do MATOPIBA (PRODES Cerrado)."
+#| fig-width: 7.5
+#| fig-height: 3.4
+
+# 3. Concentração no MATOPIBA ----
+
+ggplot(anual, aes(ano, pct_cerrado_no_matopiba)) +
+	geom_vline(xintercept = 2022.5, linetype = "dashed", colour = "#999999", linewidth = 0.4) +
+	geom_line(linewidth = 0.8, colour = cores["MATOPIBA"]) +
+	geom_point(size = 1.6, colour = cores["MATOPIBA"]) +
+	scale_x_continuous(breaks = seq(2013, 2026, 2)) +
+	scale_y_continuous(labels = \(x) paste0(x, "%"), limits = c(0, 100)) +
+	labs(x = NULL, y = "% do desmatamento do Cerrado") +
+	tema
+```
+
+O MATOPIBA ocupa cerca de 73 milhões de hectares, um terço do Cerrado, e concentra perto de 70% do que o bioma perde. Fora dele, o desmatamento do Cerrado caiu `r pct(fora_25)` entre os dois períodos. Em 2026, o MATOPIBA sozinho desmatou mais que toda a Amazônia Legal (razão de `r num(anual$matopiba_sobre_amazonia[anual$ano == 2026], 2)`, com a estimativa do INPE).
+
+## Assimetria de proteção
+
+```{r}
+#| label: fig-prioritarios
+#| fig-cap: "Municípios na lista federal de prioritários para o controle do desmatamento (portarias do MMA compiladas por Seixas 2026)."
+#| fig-width: 7.5
+#| fig-height: 3.4
+
+# 4. Listas de municípios prioritários ----
+
+lista <- prioritarios |>
+	mutate(regiao = if_else(biome == "Amazônia", "Amazônia", "Cerrado"))
+
+ggplot(lista, aes(year, n_municipios, colour = regiao)) +
+	geom_step(linewidth = 0.8) +
+	rotulo_fim(filter(lista, year == max(year)), year, n_municipios, regiao) +
+	scale_colour_manual(values = cores) +
+	scale_x_continuous(breaks = seq(2008, 2026, 3), expand = expansion(mult = c(0.02, 0.14))) +
+	labs(x = NULL, y = "municípios") +
+	tema
+```
+
+- **Lista de municípios prioritários (MMA).** A da Amazônia foi revista quase todo ano, de 36 municípios em 2008 a 81 em 2024. A do Cerrado só foi criada em 2012, com 52 municípios, e ficou igual até dezembro de 2024, quando passou a 60 (Portarias MMA 97/2012 e GM/MMA 1.235/2024).
+- **Reserva Legal (Lei 12.651/2012, art. 12).** 80% em área de floresta na Amazônia Legal, 35% em cerrado dentro da Amazônia Legal e 20% no resto do país. No MATOPIBA, o cerrado do Tocantins e do oeste do Maranhão fica nos 35%; o da Bahia, do Piauí e do leste do Maranhão, nos 20%.
+- **EUDR.** "Floresta" segue a definição da FAO: mais de 0,5 ha, árvores acima de 5 m e copa acima de 10% (Reg. UE 2023/1115, art. 2(4)). Por isso a regra deixa de fora 74% do Cerrado; estendê-la a "other wooded land" baixaria a parte desprotegida para 18% (Trase 2022). Essa avaliação foi adiada para a revisão geral, até 30/06/2030 (Reg. UE 2025/2650).
+- **Moratória da Soja.** Só cobre a Amazônia. Foi declarada constitucional pelo STF em 12/08/2026 (acórdão publicado em 09/12/2026).
+- **Desenvolvimento.** O Decreto 8.447/2015 criou o Plano de Desenvolvimento Agropecuário do MATOPIBA.
+
+## Soja e destino
+
+```{r}
+#| label: fig-soja
+#| fig-cap: "Área plantada de soja (IBGE, PAM), com 2019 = 100."
+#| fig-width: 7.5
+#| fig-height: 3.4
+
+# 5. Área de soja ----
+
+base_2019 <- soja |> filter(ano == 2019)
+
+indice <- soja |>
+	transmute(ano,
+			  MATOPIBA = 100 * matopiba_ha / base_2019$matopiba_ha,
+			  Brasil = 100 * brasil_ha / base_2019$brasil_ha) |>
+	pivot_longer(-ano, names_to = "regiao", values_to = "indice")
+
+ggplot(indice, aes(ano, indice, colour = regiao)) +
+	geom_hline(yintercept = 100, colour = "#cccccc", linewidth = 0.4) +
+	geom_line(linewidth = 0.8) +
+	geom_point(size = 1.6) +
+	rotulo_fim(filter(indice, ano == max(ano)), ano, indice, regiao) +
+	scale_colour_manual(values = cores) +
+	scale_x_continuous(breaks = seq(2015, 2025, 2), expand = expansion(mult = c(0.02, 0.14))) +
+	labs(x = NULL, y = "índice (2019 = 100)") +
+	tema
+```
+
+```{r}
+#| label: soja-numeros
+#| include: false
+
+soja_19 <- soja |> filter(ano == 2019)
+soja_25 <- soja |> filter(ano == 2025)
+```
+
+No MATOPIBA, a soja passou de `r num(soja_19$matopiba_ha / 1e6, 2)` milhões de hectares em 2019 para `r num(soja_25$matopiba_ha / 1e6, 2)` em 2025 (`r pct(100 * (soja_25$matopiba_ha / soja_19$matopiba_ha - 1))`), contra `r pct(100 * (soja_25$brasil_ha / soja_19$brasil_ha - 1))` no Brasil. Área de soja não é desmatamento (parte da expansão ocupa pasto), mas mostra onde a fronteira agrícola anda mais rápido.
+
+```{r}
+#| label: fig-exportacoes
+#| fig-cap: "Parte da soja exportada (grão e farelo, em toneladas) que vai para a União Europeia: estados do MATOPIBA (MA, TO, PI, BA) contra os outros grandes estados produtores (MT, GO, PR, RS). Comex Stat. 2026 vai de janeiro a novembro."
+#| fig-width: 7.5
+#| fig-height: 3.4
+
+# 6. Exportações por destino ----
+
+destino <- exportacoes |>
+	mutate(grupo = if_else(matopiba, "MATOPIBA", "Outros estados")) |>
+	group_by(grupo, ano) |>
+	summarise(across(c(total_t, china_t, ue_t), sum), .groups = "drop") |>
+	mutate(pct_ue = 100 * ue_t / total_t, pct_china = 100 * china_t / total_t)
+
+ggplot(destino, aes(ano, pct_ue, colour = grupo)) +
+	geom_line(linewidth = 0.8) +
+	geom_point(size = 1.6) +
+	rotulo_fim(filter(destino, ano == max(ano)), ano, pct_ue, grupo) +
+	scale_colour_manual(values = cores) +
+	scale_x_continuous(breaks = 2019:2026, expand = expansion(mult = c(0.02, 0.2))) +
+	scale_y_continuous(labels = \(x) paste0(x, "%"), limits = c(0, NA)) +
+	labs(x = NULL, y = "% exportado para a UE") +
+	tema
+```
+
+```{r}
+#| label: tbl-exportacoes
+#| tbl-cap: "Destino da soja exportada (grão e farelo), por grupo de estados."
+
+destino |>
+	transmute(Grupo = grupo, Ano = ano,
+			  `Total (mi t)` = num(total_t / 1e6, 1),
+			  `China` = paste0(num(pct_china), "%"),
+			  `UE` = paste0(num(pct_ue), "%")) |>
+	mutate(Ano = if_else(Ano == 2026, "2026 (jan–nov)", as.character(Ano))) |>
+	kable(align = "lrrrr")
+```
+
+A China é o maior destino da soja do MATOPIBA (60% a 74%), mas a UE pesa mais lá do que no resto do país: de 2020 em diante, a parte da UE nos estados do MATOPIBA ficou acima da dos outros estados todo ano. Não há tendência clara de alta. A Bahia é o caso mais forte, com 24% a 32% para a UE desde 2020. Os dados são por estado inteiro, não só pelos 337 municípios, e 2026 vai de janeiro a novembro.
+
+## Deslocamento dentro do município
+
+Se a fiscalização na floresta (ou uma regra que só protege floresta) empurrasse a abertura de área para a savana, o lugar mais fácil de ver isso seria o município que tem os dois biomas, onde o mesmo produtor escolhe o que abrir.
+
+```{r}
+#| label: teste-dois-biomas
+#| include: false
+
+# 7. Teste pareado ----
+
+# parte do cerrado no desmatamento de cada município, 2019–2022 contra 2023–2026
+testa <- function(d) {
+	t <- wilcox.test(d$pct_cerrado_depois, d$pct_cerrado_antes, paired = TRUE, conf.int = TRUE)
+	tibble(municipios = nrow(d), estimativa = unname(t$estimate),
+		   ic_inf = t$conf.int[1], ic_sup = t$conf.int[2], p = t$p.value)
+}
+
+resultado <- bind_rows(
+	testa(dois_mun) |> mutate(recorte = "Todos"),
+	testa(filter(dois_mun, matopiba)) |> mutate(recorte = "MATOPIBA"),
+	testa(filter(dois_mun, !matopiba)) |> mutate(recorte = "Fora do MATOPIBA")
+)
+```
+
+```{r}
+#| label: tbl-dois-biomas
+#| tbl-cap: "Mudança na parte do cerrado no desmatamento do município, de 2019–2022 para 2023–2026 (Wilcoxon pareado; estimativa de Hodges-Lehmann, em pontos percentuais). Só municípios com pelo menos 1 km² desmatado em cada período."
+
+resultado |>
+	transmute(Recorte = recorte, Municípios = municipios,
+			  `Mudança (p.p.)` = num(estimativa, 1),
+			  `IC 95%` = paste0(num(ic_inf, 1), " a ", num(ic_sup, 1)),
+			  p = if_else(p < 0.001, "< 0,001", num(p, 3))) |>
+	kable(align = "lrrrr")
+```
+
+- **No agregado, nada muda:** nos municípios com os dois biomas, a parte do cerrado ficou entre `r num(min(dois_anual$pct_cerrado[dois_anual$ano >= 2019]))`% e `r num(max(dois_anual$pct_cerrado[dois_anual$ano >= 2019]))`% de 2019 a 2026, sem quebra em 2023.
+- **Município a município, há um deslocamento pequeno para o cerrado, e ele vem do MATOPIBA.** Fora do MATOPIBA, a mudança é zero.
+- **Leitura:** o sinal vai na direção do deslocamento, mas é pequeno. O grosso da mudança é entre regiões (a Amazônia caindo, o MATOPIBA segurando), não dentro do município. Serve como nota de material suplementar, não como manchete.
+
+## Cuidados e limites
+
+- **2026 é provisório** para a Amazônia. A taxa consolidada sai no primeiro semestre de 2027.
+- **Não há atribuição causal.** A EUDR, a volta do PPCDAm, os preços da soja e o clima mudaram ao mesmo tempo. Leal et al. (2026) não acharam efeito antecipado identificável da EUDR, e as tendências antes do tratamento não eram paralelas.
+- **O MATOPIBA caiu em números absolutos depois do pico de 2023.** A alta vale na comparação das médias de período e na comparação com a Amazônia.
+- **Medidas diferentes.** A Amazônia é a taxa oficial, com correção de nuvens. O MATOPIBA, a AMACRO e o Cerrado por município são somas do incremento mapeado. Conferência: na AMACRO, 2022 dá 4.230 km² no PRODES e 4.031 km² no MapBiomas.
+- **Limites das regiões.** O MATOPIBA segue a lista do IBGE (337 municípios). A AMACRO não tem lista oficial: os 32 municípios do lançamento somam 465.650 km², contra 454.220 km² informados pela Sudam (2,5% de diferença).
+- **Exportações por estado inteiro**, não só pelos municípios do MATOPIBA.
+
+## Contexto regulatório em dezembro de 2026
+
+- **EUDR:** aplicação em 30/12/2026 para empresas médias e grandes e em 30/06/2027 para as pequenas. O texto original (art. 34) previa avaliar a extensão a "other wooded land" até 30/06/2024 e a outros ecossistemas até 30/06/2025. A emenda de dezembro de 2025 (Reg. UE 2025/2650, JO de 23/12/2025) juntou as duas à revisão geral, a primeira até 30/06/2030. Na prática, o Cerrado fica fora da EUDR pelo menos até 2030.
+- **Moratória da Soja:** em 12/08/2026, o STF declarou a moratória constitucional e mandou extinguir os processos contra ela, inclusive no CADE. Acórdão publicado em 09/12/2026. Ela segue valendo e só cobre a Amazônia.
+
+## Referências e fontes
+
+**Literatura** (conferida na Crossref)
+
+- Fernandes, G. W. et al. 2023. Hidden costs of Europe's deforestation policy. *Science* 379: 341–342. <https://doi.org/10.1126/science.adg2983>
+- Heilmayr, R., Rausch, L. L., Munger, J. & Gibbs, H. K. 2020. Brazil's Amazon Soy Moratorium reduced deforestation. *Nature Food* 1: 801–810. <https://doi.org/10.1038/s43016-020-00194-5>
+- Klink, C. A. & Machado, R. B. 2005. Conservation of the Brazilian Cerrado. *Conservation Biology* 19: 707–713. <https://doi.org/10.1111/j.1523-1739.2005.00702.x>
+- Leal, A., Trevizan, A. F., Martins, M. M. V. & Fonseca, C. 2026. EUDR and deforestation in Brazil: are producers anticipating the European Deforestation-Free Regulation? Anais do Encontro Nacional de Economia, ANPEC.
+- Overbeck, G. E. et al. 2024. Brazil's natural grasslands under attack. *Science* 384: 168–169. <https://doi.org/10.1126/science.adp4923>
+- Roque, F. et al. 2026. Beyond boundaries: rethinking biomes interdependencies in conservation policies. *Perspectives in Ecology and Conservation* 24: 34–39. <https://doi.org/10.1016/j.pecon.2025.12.001>
+- Strassburg, B. B. N. et al. 2017. Moment of truth for the Cerrado hotspot. *Nature Ecology & Evolution* 1: 0099. <https://doi.org/10.1038/s41559-017-0099>
+- Villoria, N., Garrett, R., Gollnow, F. & Carlson, K. 2022. Leakage does not fully offset soy supply-chain efforts to reduce deforestation in Brazil. *Nature Communications* 13: 5476. <https://doi.org/10.1038/s41467-022-33213-z>
+
+**Dados e documentos**
+
+- INPE, 2026. PRODES: monitoramento do desmatamento por satélite na Amazônia Legal e no Cerrado. TerraBrasilis. <https://terrabrasilis.dpi.inpe.br>
+- MapBiomas, 2026. RAD2025: Relatório Anual do Desmatamento no Brasil 2025. <https://doi.org/10.58053/MapBiomas/YMT6I2>
+- Seixas, H. T. 2026. Lista de municípios prioritários no combate ao desmatamento na Amazônia e Cerrado, v2.0.0. Zenodo. <https://doi.org/10.5281/zenodo.24092794>
+- IBGE. Municípios do MATOPIBA (delimitação da Embrapa, 2015). <https://www.ibge.gov.br/geociencias/organizacao-do-territorio/estrutura-territorial/34329-matopiba.html>
+- IBGE. Produção Agrícola Municipal, tabela 1612 (SIDRA). <https://sidra.ibge.gov.br/tabela/1612>
+- MDIC. Comex Stat. <https://comexstat.mdic.gov.br>
+- Trase, 2022. Trase helps MEPs highlight the EU deforestation regulation's exclusion of the Cerrado. <https://trase.earth/about/impact-stories/trase-research-for-the-greens-european-free-alliance-group-in-the-eu-parliament-highlights-the>
+- Regulamentos (UE) 2023/1115 e 2025/2650; Lei 12.651/2012; Decreto 8.447/2015.
+
+## Figura suplementar proposta
+
+Versão em inglês, para o material suplementar da carta.
+
+![](figuras/figura_s1.png)
+
+## Reprodutibilidade
+
+Todo o código está em R, com dados públicos, do download às figuras: <https://github.com/rsilveirafh/visible-costs-eudr>. Os scripts `R/01` a `R/05` baixam os dados e geram as tabelas em `data/`; esta página é gerada por `index.qmd`.

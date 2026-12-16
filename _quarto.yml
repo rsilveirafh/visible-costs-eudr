@@ -1,0 +1,25 @@
+project:
+  type: default
+  output-dir: docs
+  render:
+    - index.qmd
+
+execute:
+  echo: true
+  warning: false
+  message: false
+
+format:
+  html:
+    lang: pt
+    theme: cosmo
+    toc: true
+    toc-depth: 2
+    toc-title: Conteúdo
+    number-sections: true
+    code-fold: true
+    code-summary: "código R"
+    embed-resources: true
+    fig-dpi: 200
+    include-in-header:
+      text: '<meta name="robots" content="noindex, nofollow">'
